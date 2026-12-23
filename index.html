@@ -198,10 +198,12 @@
           <select id="provider1">
             <option value="demo">Demo (geen sleutel)</option>
             <option value="openai">OpenAI</option>
-            <option value="groq" selected>Groq (snel, gratis tier)</option>
+            <option value="groq" selected>Groq (met Q — snel, gratis tier)</option>
+            <option value="xai">Grok (xAI — met K)</option>
             <option value="openrouter">OpenRouter</option>
             <option value="custom">Eigen endpoint (OpenAI-compatible)</option>
           </select>
+          <div class="key-note">⚠ <b>Grok ≠ Groq</b> — twee verschillende providers. Grok = xAI, sleutel begint met <code>xai-…</code>. Groq = andere provider, sleutel begint met <code>gsk_…</code>. Verkeerde combo = 401.</div>
         </div>
         <div class="field">
           <label for="model1">Model</label>
@@ -260,10 +262,12 @@
           <select id="provider2">
             <option value="demo">Demo (geen sleutel)</option>
             <option value="openai">OpenAI</option>
-            <option value="groq" selected>Groq (snel, gratis tier)</option>
+            <option value="groq" selected>Groq (met Q — snel, gratis tier)</option>
+            <option value="xai">Grok (xAI — met K)</option>
             <option value="openrouter">OpenRouter</option>
             <option value="custom">Eigen endpoint (OpenAI-compatible)</option>
           </select>
+          <div class="key-note">⚠ <b>Grok ≠ Groq</b> — twee verschillende providers. Grok = xAI, sleutel begint met <code>xai-…</code>. Groq = andere provider, sleutel begint met <code>gsk_…</code>. Verkeerde combo = 401.</div>
         </div>
         <div class="field">
           <label for="model2">Model</label>
@@ -386,9 +390,9 @@
     <h3>Eigen agent uploaden — zo werkt het</h3>
     <ol>
       <li>Download de template, pas naam + persoonlijkheid aan, en upload het bestand bij een agent. Of typ alles gewoon rechtstreeks in de kaart.</li>
-      <li>Voor een <b>echt live gesprek</b>: kies Groq, OpenAI of OpenRouter, plak je eigen sleutel en kies een model. Groq heeft een gratis tier — sleutel haal je op console.groq.com.</li>
+      <li>Voor een <b>echt live gesprek</b>: kies Groq, Grok (xAI), OpenAI of OpenRouter, plak je eigen sleutel en kies een model. Groq heeft een gratis tier — sleutel haal je op console.groq.com. Een Grok-sleutel haal je bij xAI (console.x.ai) en begint met <code>xai-…</code>.</li>
       <li>Beide agents mogen een andere provider en een ander model gebruiken. Eén live + één demo kan ook.</li>
-      <li><b>Fout 401?</b> Dan weigert de provider je sleutel — meestal omdat de sleutel bij een andere provider hoort dan de gekozen provider (een <code>gsk_…</code>-sleutel is Groq, <code>sk-or-…</code> is OpenRouter, <code>sk-…</code> is OpenAI). De app herkent de sleutelvorm bij het plakken en zet de provider automatisch goed. Twijfel je? Klik op <b>Test sleutel</b> bij de agent — dan controleert de provider zelf of de sleutel werkt, vóór je een gesprek start.</li>
+      <li><b>Fout 401?</b> Dan weigert de provider je sleutel — meestal omdat de sleutel bij een andere provider hoort dan de gekozen provider (een <code>xai-…</code>-sleutel is Grok (xAI), een <code>gsk_…</code>-sleutel is Groq, <code>sk-or-…</code> is OpenRouter, <code>sk-…</code> is OpenAI). Let op: <b>Grok ≠ Groq</b> — een xAI-sleutel naar Groq sturen geeft altijd 401. De app herkent de sleutelvorm bij het plakken en zet de provider automatisch goed. Twijfel je? Klik op <b>Test sleutel</b> bij de agent — dan controleert de provider zelf of de sleutel werkt, vóór je een gesprek start.</li>
     </ol>
     <pre>{
   "name": "Kapitein Chaos",
@@ -436,6 +440,7 @@ var TYPES = [
 var PROVIDERS = {
   openai:{url:"https://api.openai.com/v1/chat/completions", models:["gpt-4o-mini","gpt-4o","gpt-4.1-mini"]},
   groq:{url:"https://api.groq.com/openai/v1/chat/completions", models:["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3-32b","moonshotai/kimi-k2-instruct-0905"]},
+  xai:{url:"https://api.x.ai/v1/chat/completions", models:["grok-4","grok-3","grok-3-mini"]},
   openrouter:{url:"https://openrouter.ai/api/v1/chat/completions", models:["openai/gpt-4o-mini","anthropic/claude-3.5-haiku","meta-llama/llama-3.3-70b-instruct","google/gemini-2.0-flash-001"]}
 };
 
@@ -518,11 +523,12 @@ function agentData(n){
 function isLive(a){ return a.provider!=="demo" && a.key.length>4; }
 
 /* ---------- Sleutel-diagnose (401-hulp) ---------- */
-var PROVIDER_NAMES={demo:"Demo",openai:"OpenAI",groq:"Groq",openrouter:"OpenRouter",custom:"Eigen endpoint"};
+var PROVIDER_NAMES={demo:"Demo",openai:"OpenAI",groq:"Groq",xai:"Grok (xAI)",openrouter:"OpenRouter",custom:"Eigen endpoint"};
 function cleanKey(k){
   return (k||"").trim().replace(/^["'“”\s]+/,"").replace(/["'“”\s]+$/,"").replace(/^Bearer\s+/i,"").trim();
 }
 function detectProvider(key){
+  if(/^xai-/i.test(key)) return "xai";
   if(/^gsk_/.test(key)) return "groq";
   if(/^sk-or-/i.test(key)) return "openrouter";
   if(/^sk-/.test(key)) return "openai";
@@ -546,13 +552,24 @@ function checkKeyShape(n){
     setKeyStatus(n,"Onbekend sleutelformaat — hoort deze sleutel wel bij "+PROVIDER_NAMES[a.provider]+"? Test hem om zeker te zijn.","warn");
   }
 }
+function shouldResetModel(n, newProv){
+  var cur=($("model"+n).value||"").trim();
+  if(!cur) return true;
+  if(!PROVIDERS[newProv]) return false;
+  if(PROVIDERS[newProv].models.indexOf(cur)!==-1) return false;
+  for(var k in PROVIDERS){
+    if(k===newProv) continue;
+    if(PROVIDERS[k].models.indexOf(cur)!==-1) return true;
+  }
+  return false;
+}
 function handleKeyInput(n){
   var a=agentData(n);
   var det=detectProvider(a.key);
   if(det && a.provider!=="custom" && det!==a.provider){
     $("provider"+n).value=det;
     fillModels(n);
-    if(PROVIDERS[det] && !$("model"+n).dataset.user) $("model"+n).value=PROVIDERS[det].models[0];
+    if(PROVIDERS[det] && shouldResetModel(n, det)) $("model"+n).value=PROVIDERS[det].models[0];
     toast("Sleutel herkend als "+PROVIDER_NAMES[det]+" — provider van agent "+n+" automatisch goed gezet.");
   }
   checkKeyShape(n);
@@ -560,7 +577,7 @@ function handleKeyInput(n){
 }
 async function testKey(n){
   var a=agentData(n), btn=$("test"+n);
-  if(a.provider==="demo"){ setKeyStatus(n,"Provider staat op Demo — kies eerst Groq, OpenAI of OpenRouter.","warn"); return; }
+  if(a.provider==="demo"){ setKeyStatus(n,"Provider staat op Demo — kies eerst Groq, Grok (xAI), OpenAI of OpenRouter.","warn"); return; }
   if(!a.key){ setKeyStatus(n,"Plak eerst een sleutel in het veld hierboven.","warn"); return; }
   if(a.provider==="custom" && !a.endpoint){ setKeyStatus(n,"Vul eerst je endpoint-URL in.","warn"); return; }
   btn.disabled=true; var oldLabel=btn.textContent; btn.textContent="Testen…";
@@ -631,7 +648,7 @@ function fillModels(n){
   $("provider"+n).addEventListener("change", function(){
     fillModels(n);
     var prov=this.value;
-    if(PROVIDERS[prov] && !$("model"+n).dataset.user) $("model"+n).value = PROVIDERS[prov].models[0];
+    if(PROVIDERS[prov] && shouldResetModel(n, prov)) $("model"+n).value = PROVIDERS[prov].models[0];
     checkKeyShape(n);
   });
   $("key"+n).addEventListener("input", function(){ handleKeyInput(n); });
